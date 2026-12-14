@@ -1,0 +1,87 @@
+name: live
+# Live snap check on every hosted Windows image: tests/LiveCheck opens its own windows and snaps them
+# (halves, quarters, thirds, the halves route forced, unsnap) through the managed library and the
+# NativeAOT DLLs. Exit 2 = the runner's session has no snap shell: reported as CANNOT-RUN, not a failure.
+# Multiple monitors cannot be tested here: hosted runners have one display and no virtual display driver.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  dlls:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: NativeAOT publish (x64, arm64)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          foreach ($arch in 'x64', 'arm64') {
+            dotnet publish src/WinSnap -c Release -f net10.0-windows -r "win-$arch" -o "out/$arch"
+            if ($LASTEXITCODE) { exit 1 }
+            Copy-Item "out/$arch/WinSnap.dll" "dist/winsnap-$arch.dll"
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: winsnap-live-dlls
+          path: dist
+  live:
+    needs: dlls
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-11-arm, windows-2025, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/download-artifact@v4
+        with:
+          name: winsnap-live-dlls
+          path: dist
+      - name: Build LiveCheck (net48 AnyCPU, net48 x64, net10.0-windows)
+        shell: pwsh
+        run: |
+          dotnet build tests/LiveCheck -c Release -f net48 -o out/net48
+          if ($LASTEXITCODE) { exit 1 }
+          dotnet build tests/LiveCheck -c Release -f net48 -p:PlatformTarget=x64 -p:BaseIntermediateOutputPath=obj-x64/ --no-incremental -o out/net48-x64
+          if ($LASTEXITCODE) { exit 1 }
+          dotnet build tests/LiveCheck -c Release -f net10.0-windows -o out/net10
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Live check
+        shell: pwsh
+        run: |
+          $os = (Get-CimInstance Win32_OperatingSystem)
+          $cv = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
+          Write-Host "image=${{ matrix.os }} os=$($os.Caption) build=$($cv.CurrentBuild).$($cv.UBR) arch=$env:PROCESSOR_ARCHITECTURE"
+          Write-Host "explorer: $((Get-Process explorer -ErrorAction SilentlyContinue | Measure-Object).Count) process(es); user=$env:USERNAME"
+          $dll = (Resolve-Path dist).Path
+          $runs = @(
+            @{ name = 'managed net48 (native arch)'; exe = 'out/net48/LiveCheck.exe'; args = @() },
+            @{ name = 'managed net10.0';             exe = 'out/net10/LiveCheck.exe'; args = @() },
+            @{ name = 'native x64 DLL (x64 process)'; exe = 'out/net48-x64/LiveCheck.exe'; args = @('--native', "$dll\winsnap-x64.dll") }
+          )
+          if ('${{ matrix.os }}' -eq 'windows-11-arm') {
+            $runs += @{ name = 'native arm64 DLL (arm64 process)'; exe = 'out/net48/LiveCheck.exe'; args = @('--native', "$dll\winsnap-arm64.dll") }
+          }
+          $failed = 0; $summary = @("### ${{ matrix.os }} (build $($cv.CurrentBuild).$($cv.UBR))", '', '| run | result |', '|---|---|')
+          foreach ($r in $runs) {
+            Write-Host "::group::$($r.name)"
+            & $r.exe @($r.args) | Out-Host
+            $code = $LASTEXITCODE
+            Write-Host "::endgroup::"
+            $res = switch ($code) { 0 { 'PASS' } 2 { 'CANNOT-RUN (no snap shell in this session)' } default { "FAIL (exit $code)" } }
+            Write-Host "RESULT ${{ matrix.os }} / $($r.name): $res"
+            if ($code -eq 2) { Write-Host "::warning::${{ matrix.os }} / $($r.name): no snap shell in this session (cannot run here)" }
+            elseif ($code -ne 0) { $failed++; Write-Host "::error::${{ matrix.os }} / $($r.name): $res" }
+            $summary += "| $($r.name) | $res |"
+          }
+          $summary += '', 'Multiple monitors: not testable on hosted runners (one display, no virtual display driver).'
+          $summary -join "`n" | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+          exit $failed
