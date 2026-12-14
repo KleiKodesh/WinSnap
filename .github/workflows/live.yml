@@ -65,7 +65,7 @@ jobs:
           Write-Host "explorer: $((Get-Process explorer -ErrorAction SilentlyContinue | Measure-Object).Count) process(es); user=$env:USERNAME"
           $dll = (Resolve-Path dist).Path
           $runs = @(
-            @{ name = 'managed net48 (x64 on arm64: Framework 4.8 has no arm64 runtime there)'; exe = 'out/net48/LiveCheck.exe'; args = @() },
+            @{ name = 'managed net48 AnyCPU (x64 under emulation on arm64)'; exe = 'out/net48/LiveCheck.exe'; args = @() },
             @{ name = 'managed net10.0';             exe = 'out/net10/LiveCheck.exe'; args = @() },
             @{ name = 'native x64 DLL (x64 process)'; exe = 'out/net48-x64/LiveCheck.exe'; args = @('--native', "$dll\winsnap-x64.dll") }
           )
