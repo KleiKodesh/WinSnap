@@ -68,12 +68,13 @@ namespace WinSnap
         /// <summary>Resolves the any-zone route (and, where it is missing, the halves route). Ok, NoRoute or an error.</summary>
         public static int Init()
         {
+            Errors.Clear();
             int r = CheckSta("ws_init");
             if (r != Ok) return r;
             r = Shell.SnapRouteReady();
             if (r != 0) return r > 0 ? Ok : r;
             r = Shell.HalvesRouteReady();
-            return r > 0 ? Ok : r == 0 ? NoRoute : r;
+            return r > 0 ? Ok : r == 0 ? Errors.Fail(NoRoute, "ws_init", Shell.E_NOINTERFACE, "no snap route on this Windows build") : r;
         }
 
         /// <summary>Releases this thread's shell proxies.</summary>
@@ -95,6 +96,7 @@ namespace WinSnap
         /// left/right half of the work area takes the halves route; any other frame gives NoRoute.</summary>
         public static int SnapToRect(IntPtr hwnd, WsRect frame, IntPtr insertAfter, uint flags)
         {
+            Errors.Clear();
             const string step = "ws_snap_to_rect";
             int r = CheckSta(step);
             if (r == Ok) r = CheckWindow(hwnd, step);
@@ -114,7 +116,8 @@ namespace WinSnap
                 if (WindowOps.WorkArea(hwnd) is WsRect work)
                     for (int side = 0; side < 2; side++)
                         if (WindowOps.HalfOf(work, side) == frame) return SnapHalfByShell(hwnd, side);
-                return NoRoute;
+                return Errors.Fail(NoRoute, step, Shell.E_NOINTERFACE, "no any-zone snap on this Windows build"
+                    + (Shell.HalvesAvailable ? "; the halves route takes only the exact left/right half of the work area, frame " + frame : ""));
             }
             if (hr < 0) return Errors.Fail(Failed, "ISnapComponent2.SnapWindowWithZOrder", hr, "frame " + frame);
             return Confirm(hwnd, frame, "ISnapComponent2.SnapWindowWithZOrder");
@@ -131,7 +134,7 @@ namespace WinSnap
         {
             int r = Shell.SnapToLocation(hwnd, side, out int hr);
             if (r < 0) return r;
-            if (r == 0) return NoRoute;
+            if (r == 0) return Errors.Fail(NoRoute, "ws_snap_half", Shell.E_NOINTERFACE, "no snap route on this Windows build");
             if (hr < 0) return Errors.Fail(Failed, "ISnapServiceProvider.SnapToLocation", hr, "side " + side);
             return Confirm(hwnd, null, "ISnapServiceProvider.SnapToLocation");
         }
@@ -139,6 +142,7 @@ namespace WinSnap
         /// <summary>Snaps the window to the left (side 0) or right (side 1) half of its monitor's work area.</summary>
         public static int SnapHalf(IntPtr hwnd, int side, uint flags)
         {
+            Errors.Clear();
             const string step = "ws_snap_half";
             if (side != 0 && side != 1) return Errors.Fail(BadArg, step, E_INVALIDARG, "side " + side + " (0 = left, 1 = right)");
             int r = CheckSta(step);
@@ -162,15 +166,17 @@ namespace WinSnap
         /// bounds; ShowWindow(SW_RESTORE) would jump it back). Ok also when it was not snapped.</summary>
         public static int Unsnap(IntPtr hwnd)
         {
+            Errors.Clear();
             int r = CheckWindow(hwnd, "ws_unsnap");
             if (r != Ok) return r;
             string failedStep = WindowOps.Unsnap(hwnd);
-            return failedStep == null ? Ok : Errors.Fail(Failed, failedStep, Native.HResultFromWin32((int)Native.GetLastError()), "ws_unsnap");
+            return failedStep == null ? Ok : Errors.Fail(Failed, failedStep, Native.LastWin32HResult(), "ws_unsnap");
         }
 
         /// <summary>1 = snapped (IsWindowArranged), 0 = not, negative = error (Failed where Windows lacks IsWindowArranged).</summary>
         public static int IsSnapped(IntPtr hwnd)
         {
+            Errors.Clear();
             int r = CheckWindow(hwnd, "ws_is_snapped");
             if (r != Ok) return r;
             bool? arranged = Native.IsWindowArranged(hwnd);
@@ -181,11 +187,12 @@ namespace WinSnap
         /// <summary>The visible frame (DWM extended frame bounds), physical px.</summary>
         public static int GetFrame(IntPtr hwnd, out WsRect frame)
         {
+            Errors.Clear();
             frame = default;
             int r = CheckWindow(hwnd, "ws_get_frame");
             if (r != Ok) return r;
             if (!(WindowOps.VisibleFrame(hwnd) is WsRect f))
-                return Errors.Fail(Failed, "GetWindowRect", Native.HResultFromWin32((int)Native.GetLastError()), "ws_get_frame");
+                return Errors.Fail(Failed, "GetWindowRect", Native.LastWin32HResult(), "ws_get_frame");
             frame = f;
             return Ok;
         }
@@ -193,10 +200,11 @@ namespace WinSnap
         /// <summary>Places the window itself (SetWindowPos, no activation, z-order kept) so its visible frame is <paramref name="frame"/>.</summary>
         public static int PlaceFallback(IntPtr hwnd, WsRect frame)
         {
+            Errors.Clear();
             int r = CheckWindow(hwnd, "ws_place_fallback");
             if (r != Ok) return r;
             return WindowOps.Place(hwnd, frame) ? Ok
-                : Errors.Fail(Failed, "SetWindowPos", Native.HResultFromWin32((int)Native.GetLastError()), "frame " + frame + " not reached");
+                : Errors.Fail(Failed, "SetWindowPos", Native.LastWin32HResult(), "frame " + frame + " not reached");
         }
 
         /// <summary>This thread's last failure: its HRESULT (0 if none) and "step: 0xHRESULT: detail".

@@ -54,10 +54,10 @@ namespace WinSnap
         [DllImport("user32.dll")] internal static extern int IsIconic(IntPtr hwnd);
         [DllImport("user32.dll")] internal static extern int ShowWindow(IntPtr hwnd, int cmd);
         [DllImport("user32.dll")] internal static extern IntPtr GetWindow(IntPtr hwnd, uint cmd);
-        [DllImport("user32.dll")] internal static extern int GetWindowRect(IntPtr hwnd, WsRect* rect);
-        [DllImport("user32.dll")] internal static extern int SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
-        [DllImport("user32.dll")] internal static extern int GetWindowPlacement(IntPtr hwnd, WINDOWPLACEMENT* wp);
-        [DllImport("user32.dll")] internal static extern int SetWindowPlacement(IntPtr hwnd, WINDOWPLACEMENT* wp);
+        [DllImport("user32.dll", SetLastError = true)] internal static extern int GetWindowRect(IntPtr hwnd, WsRect* rect);
+        [DllImport("user32.dll", SetLastError = true)] internal static extern int SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
+        [DllImport("user32.dll", SetLastError = true)] internal static extern int GetWindowPlacement(IntPtr hwnd, WINDOWPLACEMENT* wp);
+        [DllImport("user32.dll", SetLastError = true)] internal static extern int SetWindowPlacement(IntPtr hwnd, WINDOWPLACEMENT* wp);
         [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] private static extern int GetWindowLong32(IntPtr hwnd, int index);
         [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] private static extern IntPtr GetWindowLong64(IntPtr hwnd, int index);
         [DllImport("user32.dll")] internal static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
@@ -73,7 +73,6 @@ namespace WinSnap
         [DllImport("kernel32.dll")] internal static extern IntPtr LoadLibraryExW(char* path, IntPtr file, uint flags);
         [DllImport("kernel32.dll")] internal static extern int FreeLibrary(IntPtr module);
         [DllImport("kernel32.dll")] internal static extern IntPtr FindResourceW(IntPtr module, IntPtr name, char* type);
-        [DllImport("kernel32.dll")] internal static extern uint GetLastError();
         [DllImport("advapi32.dll")] internal static extern int RegGetValueW(IntPtr key, char* sub, char* value, uint flags, uint* kind, void* data, uint* len);
         [DllImport("advapi32.dll")] internal static extern int RegSetKeyValueW(IntPtr key, char* sub, char* value, uint kind, void* data, uint len);
         [DllImport("advapi32.dll")] internal static extern int RegDeleteTreeW(IntPtr key, char* sub);
@@ -134,6 +133,9 @@ namespace WinSnap
         {
             if (obj != IntPtr.Zero) ((delegate* unmanaged[Stdcall]<IntPtr, uint>)Slot(obj, 2))(obj);
         }
+
+        /// <summary>The HRESULT of the last failed SetLastError = true call on this thread.</summary>
+        internal static int LastWin32HResult() => HResultFromWin32(Marshal.GetLastWin32Error());
 
         internal static int HResultFromWin32(int code) => code <= 0 ? code : (int)(((uint)code & 0xffff) | 0x80070000);
     }

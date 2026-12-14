@@ -25,6 +25,7 @@ namespace WinSnap
             return _hresult;
         }
 
+        /// <summary>Called at each public entry: the last error then always belongs to the last call.</summary>
         internal static void Clear()
         {
             _hresult = 0;

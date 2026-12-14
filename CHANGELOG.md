@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- The last error always belongs to the last call (cleared at each entry; every NoRoute says why).
+- Win32 error codes read with SetLastError + GetLastWin32Error (the runtime can overwrite GetLastError).
+
 ## 0.1.0 - 2026-12-14
 
 - First release. C# library (net48, net10.0-windows) and a NativeAOT C API (x64, x86, arm64):
