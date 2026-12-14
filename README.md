@@ -20,8 +20,9 @@ dragging it away restores its pre-snap size, and it takes part in Windows snap b
 | Windows 10, Windows 11 21H2 | left/right halves (ISnapServiceProvider) | halves route live-verified on Windows 11 26300 only; **not live-tested on Windows 10** |
 | anything else | none | `WS_NO_ROUTE` |
 
-Live-tested in x64 processes on .NET Framework 4.8 and .NET 10 (JIT). The NativeAOT DLLs (x64, x86, arm64) are built and
-smoke-tested in CI (exports, argument errors) but the snap calls through them are **not live-tested**; arm64 is **untested**.
+Live-tested on 26300 in x64 processes: the managed library on .NET Framework 4.8 and .NET 10, and the NativeAOT
+`winsnap-x64.dll` from a C caller (both routes, unsnap; its TYPELIB resource survives AOT). The x86 and arm64 NativeAOT DLLs
+are built and checked in CI (exports) but **not live-tested**.
 
 ## How it works
 
