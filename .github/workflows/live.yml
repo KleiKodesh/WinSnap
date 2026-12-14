@@ -48,9 +48,11 @@ jobs:
       - name: Build LiveCheck (net48 AnyCPU, net48 x64, net10.0-windows)
         shell: pwsh
         run: |
-          dotnet build tests/LiveCheck -c Release -f net48 -o out/net48
+          # x64 first, then clean obj: the AnyCPU build must not reuse the x64 intermediates (or the reverse).
+          dotnet build tests/LiveCheck -c Release -f net48 -p:PlatformTarget=x64 -o out/net48-x64
           if ($LASTEXITCODE) { exit 1 }
-          dotnet build tests/LiveCheck -c Release -f net48 -p:PlatformTarget=x64 -p:BaseIntermediateOutputPath=obj-x64/ --no-incremental -o out/net48-x64
+          Remove-Item -Recurse -Force src/WinSnap/obj, src/WinSnap/bin, tests/LiveCheck/obj, tests/LiveCheck/bin
+          dotnet build tests/LiveCheck -c Release -f net48 -o out/net48
           if ($LASTEXITCODE) { exit 1 }
           dotnet build tests/LiveCheck -c Release -f net10.0-windows -o out/net10
           if ($LASTEXITCODE) { exit 1 }
