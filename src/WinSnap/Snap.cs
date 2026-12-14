@@ -8,8 +8,8 @@ namespace WinSnap
     /// the window yourself (<see cref="PlaceFallback"/>).
     /// <para>Call from a thread in a single-threaded apartment (a WinForms/WPF UI thread); shell proxies
     /// are kept per thread. Rectangles are the window's visible frame (DWM extended frame bounds) in
-    /// physical pixels: the thread must be per-monitor DPI aware, or the window's monitor must run at the
-    /// system DPI.</para>
+    /// physical pixels: the thread must be per-monitor DPI aware, or its coordinates on the window's monitor
+    /// must be physical anyway (that monitor not scaled for it).</para>
     /// <para>The same results and rules as the C API (include/winsnap.h); this class is that API for .NET.</para>
     /// </summary>
     public static unsafe class Snap
@@ -54,15 +54,16 @@ namespace WinSnap
         private static int CheckWindow(IntPtr hwnd, string step) =>
             hwnd == IntPtr.Zero || Native.IsWindow(hwnd) == 0 ? Errors.Fail(BadArg, step, ERROR_INVALID_WINDOW_HANDLE, "not a window handle") : Ok;
 
-        // Physical pixels: a per-monitor aware thread, or any thread where the monitor runs at the system DPI.
+        // Physical pixels: a per-monitor aware thread, or any thread whose coordinates on the window's
+        // monitor are physical (that monitor runs at the DPI the thread is scaled for, e.g. 100%).
         private static int CheckDpi(IntPtr hwnd, string step)
         {
             int? awareness = Native.ThreadDpiAwareness();
             if (awareness == null || awareness >= Native.DPI_AWARENESS_PER_MONITOR_AWARE) return Ok;
-            uint? monitor = Native.MonitorDpi(hwnd), system = Native.SystemDpi();
-            if (monitor != null && monitor == system) return Ok;
-            return Errors.Fail(NotDpiAware, step, 0, "the thread is not per-monitor DPI aware (DPI_AWARENESS " + awareness + ") and the monitor's DPI "
-                + monitor + " differs from the system DPI " + system + ": rectangles would not be physical pixels");
+            bool? physical = Native.MonitorCoordinatesArePhysical(hwnd);
+            if (physical != false) return Ok;
+            return Errors.Fail(NotDpiAware, step, 0, "the thread is not per-monitor DPI aware (DPI_AWARENESS " + awareness
+                + ") and the window's monitor is scaled for it: rectangles would not be physical pixels");
         }
 
         /// <summary>Resolves the any-zone route (and, where it is missing, the halves route). Ok, NoRoute or an error.</summary>

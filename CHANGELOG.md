@@ -3,6 +3,7 @@
 ## Unreleased
 
 - The last error always belongs to the last call (cleared at each entry; every NoRoute says why).
+- DPI check compares the monitor with its real display mode (DPI values are virtualized for DPI-unaware threads).
 - Win32 error codes read with SetLastError + GetLastWin32Error (the runtime can overwrite GetLastError).
 
 ## 0.1.0 - 2026-12-14

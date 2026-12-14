@@ -53,7 +53,7 @@ No results are cached. Measured on 26300: setup about 20 ms once, each snap 3-17
 ## Use
 
 Requirements: the calling thread is **STA** (`NotSta` / `WS_E_NOT_STA` otherwise) and **per-monitor DPI aware**
-(`NotDpiAware` otherwise, unless the window's monitor runs at the system DPI, where logical px are physical).
+(`NotDpiAware` otherwise, unless the thread's coordinates on the window's monitor are physical anyway: its rectangle matches the monitor's display mode).
 
 .NET (ProjectReference to `src/WinSnap/WinSnap.csproj`, or the managed DLL from the release):
 

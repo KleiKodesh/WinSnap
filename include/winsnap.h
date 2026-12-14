@@ -9,7 +9,7 @@
  *    else WS_E_NOT_STA. Shell proxies are kept per thread; call ws_shutdown on that thread when done.
  *  - Rectangles are the window's VISIBLE frame (DWM extended frame bounds) in physical pixels:
  *    the thread must be per-monitor DPI aware (V2 recommended), else WS_E_NOT_DPI_AWARE unless the
- *    window's monitor runs at the system DPI (logical == physical px there).
+ *    thread's coordinates on the window's monitor are physical anyway (monitor not scaled for it).
  *  - Strings are UTF-16 (wchar_t). Functions use the C calling convention (cdecl on x86).
  *  - On a result < 0 (and on WS_NO_ROUTE), ws_last_error describes the failure on this thread.
  */

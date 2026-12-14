@@ -50,6 +50,12 @@ namespace WinSnap
         [StructLayout(LayoutKind.Sequential)]
         internal struct MONITORINFO { public uint cbSize; public WsRect rcMonitor, rcWork; public uint dwFlags; }
 
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        internal struct MONITORINFOEXW { public uint cbSize; public WsRect rcMonitor, rcWork; public uint dwFlags; public fixed char szDevice[32]; }
+
+        internal const int ENUM_CURRENT_SETTINGS = -1;
+        internal const int DEVMODEW_SIZE = 220, DEVMODEW_PELSWIDTH = 172, DEVMODEW_PELSHEIGHT = 176;
+
         [DllImport("user32.dll")] internal static extern int IsWindow(IntPtr hwnd);
         [DllImport("user32.dll")] internal static extern int IsIconic(IntPtr hwnd);
         [DllImport("user32.dll")] internal static extern int ShowWindow(IntPtr hwnd, int cmd);
@@ -63,7 +69,8 @@ namespace WinSnap
         [DllImport("user32.dll")] internal static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
         [DllImport("user32.dll")] internal static extern int GetMonitorInfoW(IntPtr monitor, MONITORINFO* info);
         [DllImport("dwmapi.dll")] internal static extern int DwmGetWindowAttribute(IntPtr hwnd, uint attr, void* value, uint size);
-        [DllImport("shcore.dll")] internal static extern int GetDpiForMonitor(IntPtr monitor, int kind, uint* x, uint* y);
+        [DllImport("user32.dll", EntryPoint = "GetMonitorInfoW")] internal static extern int GetMonitorInfoExW(IntPtr monitor, MONITORINFOEXW* info);
+        [DllImport("user32.dll")] internal static extern int EnumDisplaySettingsW(char* device, int mode, byte* devmode);
         [DllImport("ole32.dll")] internal static extern int CoCreateInstance(Guid* clsid, IntPtr outer, uint ctx, Guid* iid, IntPtr* result);
         [DllImport("ole32.dll")] internal static extern int CoGetApartmentType(int* kind, int* qualifier);
         [DllImport("kernel32.dll")] internal static extern int GetModuleHandleExW(uint flags, IntPtr address, IntPtr* module);
@@ -110,20 +117,24 @@ namespace WinSnap
             return ((delegate* unmanaged[Stdcall]<IntPtr, int>)aw)(ctx);
         }
 
-        /// <summary>The system DPI as this thread sees it (GetDpiForSystem, Windows 10 1607+).</summary>
-        internal static uint? SystemDpi()
-        {
-            IntPtr f = User32Proc("GetDpiForSystem");
-            if (f == IntPtr.Zero) return null;
-            return ((delegate* unmanaged[Stdcall]<uint>)f)();
-        }
-
-        internal static uint? MonitorDpi(IntPtr hwnd)
+        /// <summary>
+        /// Whether this thread's coordinates on the window's monitor are physical pixels: the monitor's
+        /// rectangle as this thread sees it has the size of the monitor's real display mode. (DPI values
+        /// are virtualized for a thread that is not DPI aware, so they cannot tell.) Null = unknown.
+        /// </summary>
+        internal static bool? MonitorCoordinatesArePhysical(IntPtr hwnd)
         {
             IntPtr m = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
-            uint x, y;
-            if (m == IntPtr.Zero || GetDpiForMonitor(m, 0, &x, &y) < 0) return null;
-            return x;
+            var mi = new MONITORINFOEXW { cbSize = (uint)sizeof(MONITORINFOEXW) };
+            if (m == IntPtr.Zero || GetMonitorInfoExW(m, &mi) == 0) return null;
+            byte* dm = stackalloc byte[DEVMODEW_SIZE];
+            for (int i = 0; i < DEVMODEW_SIZE; i++) dm[i] = 0;
+            *(ushort*)(dm + 68) = DEVMODEW_SIZE; // dmSize
+            if (EnumDisplaySettingsW(mi.szDevice, ENUM_CURRENT_SETTINGS, dm) == 0) return null;
+            int width = *(int*)(dm + DEVMODEW_PELSWIDTH), height = *(int*)(dm + DEVMODEW_PELSHEIGHT);
+            int w = mi.rcMonitor.Width, h = mi.rcMonitor.Height;
+            // A rotated monitor reports its mode in either order.
+            return (w == width && h == height) || (w == height && h == width);
         }
 
         /// <summary>Function pointer <paramref name="slot"/> of a COM object's vtable.</summary>
