@@ -1,0 +1,78 @@
+name: build
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Unit tests (net48 + net10.0, no shell needed)
+        run: dotnet test tests/WinSnap.Tests -c Release
+      - name: Managed library (net48 + net10.0-windows)
+        run: dotnet build src/WinSnap -c Release
+      - name: NativeAOT publish (x64, x86, arm64)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          foreach ($arch in 'x64', 'x86', 'arm64') {
+            dotnet publish src/WinSnap -c Release -f net10.0-windows -r "win-$arch" -o "out/$arch"
+            if ($LASTEXITCODE) { exit 1 }
+            Copy-Item "out/$arch/WinSnap.dll" "dist/winsnap-$arch.dll"
+          }
+          Copy-Item include/winsnap.h dist/
+          New-Item -ItemType Directory -Force dist/managed | Out-Null
+          Copy-Item src/WinSnap/bin/Release/net48/WinSnap.dll dist/managed/WinSnap-net48.dll
+          Copy-Item src/WinSnap/bin/Release/net10.0-windows/WinSnap.dll dist/managed/WinSnap-net10.0-windows.dll
+          Get-ChildItem dist -Recurse -File | Format-Table Name, Length
+      - name: Exports and type-library resources
+        shell: pwsh
+        run: |
+          $dumpbin = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -find "VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe" | Select-Object -First 1
+          foreach ($f in Get-ChildItem dist/*.dll) {
+            $out = & $dumpbin /exports $f.FullName | Out-String
+            $n = ([regex]::Matches($out, '\bws_[a-z_]+\b') | ForEach-Object Value | Sort-Object -Unique)
+            Write-Host "$($f.Name): $($n.Count) exports: $($n -join ' ')"
+            if ($n.Count -ne 12) { Write-Error "expected 12 exports in $($f.Name)"; exit 1 }
+            $res = & $dumpbin /headers $f.FullName | Select-String '\.rsrc' | Measure-Object
+            Write-Host "$($f.Name): .rsrc sections: $($res.Count) (no TYPELIB resource = the .tlb is written beside the DLL on first use)"
+          }
+      - name: Native smoke test (x64 DLL from a C caller's view)
+        shell: pwsh
+        run: |
+          Copy-Item dist/winsnap-x64.dll "$env:RUNNER_TEMP/winsnap.dll"
+          Add-Type -TypeDefinition @"
+          using System; using System.Runtime.InteropServices; using System.Text;
+          public static class W {
+            [DllImport(@"$env:RUNNER_TEMP\winsnap.dll", CallingConvention=CallingConvention.Cdecl)] public static extern uint ws_version();
+            [DllImport(@"$env:RUNNER_TEMP\winsnap.dll", CallingConvention=CallingConvention.Cdecl)] public static extern int ws_init();
+            [DllImport(@"$env:RUNNER_TEMP\winsnap.dll", CallingConvention=CallingConvention.Cdecl)] public static extern int ws_is_snapped(IntPtr h);
+            [DllImport(@"$env:RUNNER_TEMP\winsnap.dll", CallingConvention=CallingConvention.Cdecl, CharSet=CharSet.Unicode)] public static extern int ws_last_error(StringBuilder b, uint n);
+          }
+          "@
+          $v = [W]::ws_version(); Write-Host ("ws_version = 0x{0:X6}" -f $v)
+          if ($v -ne 0x100) { exit 1 }
+          $r = [W]::ws_is_snapped([IntPtr]::Zero); $sb = New-Object Text.StringBuilder 512; [void][W]::ws_last_error($sb, 512)
+          Write-Host "ws_is_snapped(NULL) = $r ($sb)"
+          if ($r -ne -3) { exit 1 }
+          # Server runners have no snap shell: any answer is printed, none is required.
+          $i = [W]::ws_init(); $sb.Clear() | Out-Null; [void][W]::ws_last_error($sb, 512)
+          Write-Host "ws_init = $i ($sb)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: winsnap
+          path: dist
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: gh release create "${{ github.ref_name }}" dist/winsnap-x64.dll dist/winsnap-x86.dll dist/winsnap-arm64.dll dist/winsnap.h dist/managed/WinSnap-net48.dll dist/managed/WinSnap-net10.0-windows.dll --title "${{ github.ref_name }}" --notes-file CHANGELOG.md

@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- net48: referenced as a managed library (ProjectReference). net10.0-windows: the same code
+       plus a plain C API (Exports.cs), published with NativeAOT as a native winsnap.dll. -->
+  <PropertyGroup>
+    <TargetFrameworks>net48;net10.0-windows</TargetFrameworks>
+    <AssemblyName>WinSnap</AssemblyName>
+    <RootNamespace>WinSnap</RootNamespace>
+    <LangVersion>latest</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Nullable>disable</Nullable>
+    <Version>0.1.0</Version>
+    <Authors>KleiKodesh</Authors>
+    <Description>Snap windows through Windows' own snap engine (Windows 11 any zone, Windows 10 halves).</Description>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <RepositoryUrl>https://github.com/KleiKodesh/WinSnap</RepositoryUrl>
+    <!-- Type libraries (TYPELIB 1 = 32-bit, 2 = 64-bit) + version block, built by tlb/build.cmd. -->
+    <Win32Resource>$(MSBuildThisFileDirectory)..\..\tlb\winsnap.res</Win32Resource>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0-windows'">
+    <IsAotCompatible>true</IsAotCompatible>
+    <!-- Native DLL: dotnet publish -f net10.0-windows -r win-x64 (CI only). -->
+    <NativeLib>Shared</NativeLib>
+    <PublishAot Condition="'$(RuntimeIdentifier)' != ''">true</PublishAot>
+    <SelfContained Condition="'$(RuntimeIdentifier)' != ''">true</SelfContained>
+    <DefineConstants>$(DefineConstants);WINSNAP_EXPORTS</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Fallback where a host image carries no TYPELIB resource: written beside the DLL on first use. -->
+    <EmbeddedResource Include="..\..\tlb\winsnap32.tlb" LogicalName="winsnap32.tlb" />
+    <EmbeddedResource Include="..\..\tlb\winsnap64.tlb" LogicalName="winsnap64.tlb" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

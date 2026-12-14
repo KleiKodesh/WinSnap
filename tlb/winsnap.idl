@@ -1,0 +1,22 @@
+// Type library for the one shell interface Windows ships no proxy for (ISnapServiceProvider).
+// Registered per user by winsnap.dll so COM's type-library marshaler can carry the call to
+// explorer. IApplicationView is declared empty: only its IID matters (Windows has its proxy).
+// Rebuild: midl /nologo /win64 /tlb winsnap.tlb winsnap.idl   (needs cl.exe on PATH)
+import "oaidl.idl";
+
+[uuid(07df6997-9d4b-4a7a-a032-0c9b96abcb18), version(1.0)]
+library WinSnapLib
+{
+    importlib("stdole2.tlb");
+
+    typedef struct WsRect { long left; long top; long right; long bottom; } WsRect;
+
+    [object, uuid(372e1d3b-38d3-42e4-a15b-8ab2b178f513), oleautomation]
+    interface IApplicationView : IUnknown { };
+
+    [object, uuid(f5bca281-598d-4411-a252-74a25d86fc95), oleautomation]
+    interface ISnapServiceProvider : IUnknown
+    {
+        HRESULT SnapToLocation([in] IApplicationView* view, [in] long location, [in] long flags, [in, out] WsRect* rect);
+    };
+};
