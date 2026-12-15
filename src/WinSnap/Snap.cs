@@ -16,8 +16,8 @@ namespace WinSnap
     {
         /// <summary>Snapped: the frame is in place and Windows reports the window arranged.</summary>
         public const int Ok = 0;
-        /// <summary>The shell took the call and the frame is in place, but Windows has not marked it arranged
-        /// yet (it can just after the call): check <see cref="IsSnapped"/> on its next WM_WINDOWPOSCHANGED.</summary>
+        /// <summary>The shell took the call, but its move or its arranged mark has not landed yet (both can come just
+        /// after the call): on the window's next WM_WINDOWPOSCHANGED check <see cref="IsSnapped"/> and the frame.</summary>
         public const int Pending = 1;
         /// <summary>No snap route on this Windows for this request: place the window yourself.</summary>
         public const int NoRoute = 2;
@@ -28,15 +28,13 @@ namespace WinSnap
 
         public const uint CapAnyZone = 1, CapHalves = 2;
 
-        /// <summary>Move the window into the frame (SetWindowPos) before asking the shell.</summary>
-        public const uint PlaceFirst = 1;
         /// <summary><see cref="SnapHalf"/> only: use the Windows 10 halves route even where any-zone exists (testing).</summary>
         public const uint HalvesRoute = 2;
 
         /// <summary>insertAfter value: keep the window's place in the z-order.</summary>
         public static readonly IntPtr KeepZOrder = new IntPtr(-1);
 
-        public const uint VersionNumber = 0x000100;
+        public const uint VersionNumber = 0x000200;
 
         private const int E_INVALIDARG = unchecked((int)0x80070057), E_POINTER = unchecked((int)0x80004003);
         private const int ERROR_INVALID_WINDOW_HANDLE = unchecked((int)0x80070578), ERROR_PROC_NOT_FOUND = unchecked((int)0x8007007F);
@@ -105,9 +103,6 @@ namespace WinSnap
             if (r != Ok) return r;
             if (frame.Width <= 0 || frame.Height <= 0) return Errors.Fail(BadArg, step, E_INVALIDARG, "empty frame " + frame);
             if (Native.IsIconic(hwnd) != 0) Native.ShowWindow(hwnd, Native.SW_SHOWNOACTIVATE);
-            // The shell's own move can land after the call returns: placed first, the window is in its
-            // zone at once whatever the shell's timing; the shell then records it as snapped.
-            if ((flags & PlaceFirst) != 0 && WindowOps.VisibleFrame(hwnd) != frame) WindowOps.Place(hwnd, frame);
             IntPtr after = insertAfter == KeepZOrder ? Native.GetWindow(hwnd, Native.GW_HWNDPREV) : insertAfter;
             r = Shell.SnapWindowWithZOrder(hwnd, after, frame, out int hr);
             if (r < 0) return r;
@@ -126,9 +121,13 @@ namespace WinSnap
 
         private static int Confirm(IntPtr hwnd, WsRect? frame, string step)
         {
-            if (frame != null && WindowOps.VisibleFrame(hwnd) is WsRect got && got != frame.Value)
-                return Errors.Fail(OffZone, step, 0, "the shell moved the window off its zone: zone " + frame.Value + ", frame " + got);
-            return Native.IsWindowArranged(hwnd) == true ? Ok : Pending;
+            bool arranged = Native.IsWindowArranged(hwnd) == true;
+            WsRect? got = WindowOps.VisibleFrame(hwnd);
+            // Arranged somewhere else than asked: the shell's own answer, a failure. Not arranged yet (or not
+            // moved yet): the shell's move can land after the call returns.
+            if (arranged && frame != null && got is WsRect g && g != frame.Value)
+                return Errors.Fail(OffZone, step, 0, "the shell snapped the window off its zone: zone " + frame.Value + ", frame " + g);
+            return arranged && (frame == null || got == frame) ? Ok : Pending;
         }
 
         private static int SnapHalfByShell(IntPtr hwnd, int side)

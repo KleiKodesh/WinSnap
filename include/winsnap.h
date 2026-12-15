@@ -35,7 +35,6 @@ extern "C" {
 #define WS_CAP_ANY_ZONE  0x1u   /* Windows 11 22621+: any rectangle (ISnapComponent2) */
 #define WS_CAP_HALVES    0x2u   /* Windows 10 / Windows 11 21H2: left/right halves only (ISnapServiceProvider) */
 
-#define WS_SNAP_PLACE_FIRST   0x1u /* move the window into the frame (SetWindowPos) before asking the shell */
 #define WS_SNAP_HALVES_ROUTE  0x2u /* ws_snap_half: use the halves route even where any-zone exists (testing) */
 
 #define WS_KEEP_ZORDER ((HWND)(INT_PTR)-1) /* insert_after: keep the window's place in the z-order */
@@ -52,7 +51,7 @@ void __cdecl ws_shutdown(void);
 unsigned int __cdecl ws_capabilities(wchar_t *iid_buf, unsigned int iid_len);
 
 /* Snaps hwnd so its visible frame is *frame (physical px). insert_after: a window to go behind, NULL = top,
-   WS_KEEP_ZORDER = where it is now. flags: WS_SNAP_PLACE_FIRST. Where only halves exist, a frame that is
+   WS_KEEP_ZORDER = where it is now. flags: 0 (reserved). Where only halves exist, a frame that is
    exactly the left/right half of the work area takes the halves route; any other frame gives WS_NO_ROUTE. */
 int __cdecl ws_snap_to_rect(HWND hwnd, const RECT *frame, HWND insert_after, unsigned int flags);
 

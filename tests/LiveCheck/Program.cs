@@ -160,7 +160,7 @@ internal static class Program
                 Form f = (i++ % 2 == 0) ? a : b;
                 f.Activate();
                 sw.Restart();
-                int r = api.SnapToRect(f.Handle, z, Snap.KeepZOrder, Snap.PlaceFirst);
+                int r = api.SnapToRect(f.Handle, z, Snap.KeepZOrder, 0);
                 double ms = sw.Elapsed.TotalMilliseconds;
                 string err = r < 0 || r == Snap.NoRoute ? api.Err() : "";
                 Pump(300);

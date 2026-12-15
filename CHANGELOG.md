@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 - 2026-12-15
+
+- Breaking: `WS_SNAP_PLACE_FIRST` / `Snap.PlaceFirst` removed. The DLL never moves the window itself; Windows snap does.
+- `ws_snap_to_rect`: `WS_PENDING` also when the shell's move has not landed yet (was `WS_E_OFF_ZONE`);
+  `WS_E_OFF_ZONE` only when Windows reports the window arranged somewhere else.
 
 - The last error always belongs to the last call (cleared at each entry; every NoRoute says why).
 - DPI check compares the monitor with its real display mode (DPI values are virtualized for DPI-unaware threads).

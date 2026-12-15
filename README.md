@@ -45,8 +45,9 @@ are built and checked in CI (exports) but **not live-tested**.
   unsnap = `SetWindowPlacement` in the normal state with the current bounds (workspace coordinates; screen coordinates for tool windows),
   which clears the snap without moving the window (`ShowWindow(SW_RESTORE)` would jump it back).
 
-The shell's move can land just after the call returns. Pass `WS_SNAP_PLACE_FIRST` so the DLL moves the window first;
-a `WS_PENDING` result means Windows has not marked it arranged yet. Check `ws_is_snapped` on the next `WM_WINDOWPOSCHANGED`.
+The DLL never moves the window itself: the shell does. Its move can land just after the call returns, so a `WS_PENDING`
+result means the shell took the call but the window is not yet arranged in the frame: check `ws_is_snapped` and
+`ws_get_frame` on its next `WM_WINDOWPOSCHANGED`. Place it yourself (`ws_place_fallback`) only on `WS_NO_ROUTE` or an error.
 Proxies are kept per thread and re-acquired once after an explorer restart (`RPC_E_DISCONNECTED` / `RPC_S_SERVER_UNAVAILABLE`).
 No results are cached. Measured on 26300: setup about 20 ms once, each snap 3-17 ms (halves route 4-37 ms).
 
@@ -59,7 +60,7 @@ Requirements: the calling thread is **STA** (`NotSta` / `WS_E_NOT_STA` otherwise
 
 ```csharp
 var zone = new WsRect(0, 0, 960, 1040);           // visible frame, physical px
-int r = Snap.SnapToRect(hwnd, zone, Snap.KeepZOrder, Snap.PlaceFirst);
+int r = Snap.SnapToRect(hwnd, zone, Snap.KeepZOrder, 0);
 if (r == Snap.NoRoute || r < 0) { Snap.LastError(out string why); Snap.PlaceFallback(hwnd, zone); }
 ```
 
@@ -67,14 +68,14 @@ C / any language (native DLL from the release, renamed `winsnap.dll`; header [`i
 
 ```c
 RECT zone = { 0, 0, 960, 1040 };
-int r = ws_snap_to_rect(hwnd, &zone, WS_KEEP_ZORDER, WS_SNAP_PLACE_FIRST);
+int r = ws_snap_to_rect(hwnd, &zone, WS_KEEP_ZORDER, 0);
 if (r == WS_NO_ROUTE || r < 0) {
     wchar_t why[512]; ws_last_error(why, 512);    // "step: 0xHRESULT: detail"
     ws_place_fallback(hwnd, &zone);
 }
 ```
 
-Results: `Ok`/`WS_OK` 0, `Pending` 1 (the shell took it; Windows marks it arranged on its next move), `NoRoute` 2,
+Results: `Ok`/`WS_OK` 0, `Pending` 1 (the shell took it; its move and arranged mark land on a following WM_WINDOWPOSCHANGED), `NoRoute` 2,
 errors < 0 (`Failed`, `NotSta`, `BadArg`, `OffZone`, `NotDpiAware`). The C API is in the header; the .NET API is `WinSnap.Snap`.
 
 ## Build
